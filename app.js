@@ -13,14 +13,26 @@ const fromKey=k=>{const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d
 const todayKey=()=>dkey(new Date());
 const addDays=(k,n)=>{const d=fromKey(k);d.setDate(d.getDate()+n);return dkey(d)};
 const diffDays=(a,b)=>Math.round((Date.UTC(...b.split('-').map((x,i)=>i==1?x-1:+x))-Date.UTC(...a.split('-').map((x,i)=>i==1?x-1:+x)))/864e5);
-const fmtDate=(k,o)=>fromKey(k).toLocaleDateString('en-CA',o||{weekday:'short',month:'short',day:'numeric'});
+const fmtDate=(k,o)=>fromKey(k).toLocaleDateString('en-HK',o||{weekday:'short',month:'short',day:'numeric'});
 const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0};
 
-let S=load();
-function blank(){return{v:1,name:'',quitKey:null,quitAt:null,cigs:10,price:16,pack:20,log:{},slipAt:{},triggers:{},cravings:0,awards:{},lastBackup:null,dismissed:{},noteBump:{},reminder:'09:00'}}
-function load(){try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.v===1)return Object.assign(blank(),j)}catch(e){}return null}
+function blank(){return{v:1,name:'',quitKey:null,quitAt:null,cigs:10,price:95,pack:20,currency:'HKD',log:{},slipAt:{},triggers:{},cravings:0,awards:{},lastBackup:null,dismissed:{},noteBump:{},reminder:'09:00'}}
+function migrate(j){
+  if(!j)return j;
+  const s=Object.assign(blank(),j);
+  // Check the raw record. blank() already has currency HKD, which must not skip a CAD price.
+  if(j.currency==='HKD')return s;
+  const p=+s.price;
+  // Old CAD pack prices were typically under 50. Convert; leave already-high figures alone.
+  if(p>0&&p<50)s.price=Math.round(p*5.6*2)/2;
+  s.currency='HKD';
+  return s;
+}
+function load(){try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.v===1)return migrate(j)}catch(e){}return null}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Could not save on this browser')}}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+let S=load();
+if(S)save();
 
 function stats(){
   const keys=Object.keys(S.log).sort();
@@ -33,7 +45,7 @@ function stats(){
   const hours=Math.max(0,(Date.now()-since)/36e5);
   return{free,streak,longest,cigs,money,day,hours,lastSlip};
 }
-const $$=n=>'$'+(n<100?n.toFixed(2):Math.round(n).toLocaleString('en-CA'));
+const $$=n=>'HK$'+(n<100?n.toFixed(2):Math.round(n).toLocaleString('en-HK'));
 
 const I={
  check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M5 12.5l5 5L20 7"/></svg>',
@@ -91,7 +103,7 @@ function lockedHTML(k){return stillHTML({k,q:'',f:''},{mini:true,lock:true,label
 
 function posterSVG(a,on){
   const fg=on?'#ece8dc':'#6a6862', acc=on?'#c45c26':'#3a3936', meta=on?'#8a8680':'#4a4945';
-  const big=a.t==='money'?'$'+a.n:String(a.n);
+  const big=String(a.n);
   const unit=a.t==='days'?(a.n===1?'DAY':'DAYS'):a.t==='money'?'SAVED':'HOLDS';
   const stamp=on?'CIRCLED':'HOLD';
   const fs=String(big).length>3?52:70;
@@ -109,7 +121,7 @@ function posterSVG(a,on){
   </svg>`;
 }
 
-let view='home', setup={step:0,name:'',mode:'today',date:todayKey(),cigs:10,price:16,pack:20};
+let view='home', setup={step:0,name:'',mode:'today',date:todayKey(),cigs:10,price:95,pack:20};
 function toast(msg){const t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2200)}
 function buzz(ms){try{navigator.vibrate&&navigator.vibrate(ms||25)}catch(e){}}
 function openOv(html){$('#ovin').innerHTML=html;$('#ov').classList.add('on');$('#ovin').scrollTop=0}
@@ -149,9 +161,9 @@ function setupHTML(){
   if(st===3)return `<div class="setup">${dots}<div class="grow"><div class="kicker">3 / 4</div><h1 class="h1">How many a day, before</h1>
     <div class="stepper"><button data-act="cig" data-d="-1" aria-label="One fewer">&minus;</button><div class="num" id="s-cigs" aria-live="polite">${setup.cigs}</div><button data-act="cig" data-d="1" aria-label="One more">+</button></div>
     <div class="pills">${[5,10,15,20,25].map(n=>`<button class="pill ${setup.cigs===n?'on':''}" data-act="cigset" data-n="${n}">${n}</button>`).join('')}</div></div>${next('Next')}</div>`;
-  return `<div class="setup">${dots}<div class="grow"><div class="kicker">4 / 4</div><h1 class="h1">Pack price, CAD</h1>
-    <div class="pricein"><span>$</span><input type="number" inputmode="decimal" id="s-price" value="${setup.price}" min="0" step="0.5" aria-label="Pack price in Canadian dollars"></div>
-    <div class="pills" style="margin-top:14px">${[14,16,18,20,24].map(n=>`<button class="pill ${+setup.price===n?'on':''}" data-act="priceset" data-n="${n}">$${n}</button>`).join('')}</div>
+  return `<div class="setup">${dots}<div class="grow"><div class="kicker">4 / 4</div><h1 class="h1">Pack price, HKD</h1>
+    <div class="pricein"><span>HK$</span><input type="number" inputmode="decimal" id="s-price" value="${setup.price}" min="0" step="0.5" aria-label="Pack price in Hong Kong dollars"></div>
+    <div class="pills" style="margin-top:14px">${[85,90,95,105,120].map(n=>`<button class="pill ${+setup.price===n?'on':''}" data-act="priceset" data-n="${n}">HK$${n}</button>`).join('')}</div>
     <label class="label">Cigarettes per pack</label><div class="pills">${[20,25].map(n=>`<button class="pill ${setup.pack===n?'on':''}" data-act="packset" data-n="${n}">${n}</button>`).join('')}</div></div>${next("That's the slate",'sfinish')}</div>`;
 }
 
@@ -182,7 +194,7 @@ function homeHTML(){
     <div class="w3"><label>Date</label><div class="v">${esc(fmtDate(t,{weekday:'long',month:'long',day:'numeric'}))}</div></div></div></div>
   <div class="stack" style="margin:16px 0">${main}</div>
   ${reelHTML()}
-  <div class="chips"><div class="chip"><div class="n">${$$(s.money)}</div><div class="l">Saved, CAD</div></div><div class="chip"><div class="n">${s.cigs.toLocaleString('en-CA')}</div><div class="l">Not smoked</div></div></div>
+  <div class="chips"><div class="chip"><div class="n">${$$(s.money)}</div><div class="l">Saved, HKD</div></div><div class="chip"><div class="n">${s.cigs.toLocaleString('en-HK')}</div><div class="l">Not smoked</div></div></div>
   <div class="note"><div class="kicker">Sides</div><p>${esc(currentNote())}</p><button class="link sm" data-act="newnote">Next note</button></div>
   ${(!isStandalone()&&!S.dismissed.install)?`<div class="banner" style="margin-top:18px"><div class="kicker">Home screen</div><p class="dim sm" style="margin:6px 0 0">Add this to your home screen so it opens like an app, and so your phone is less likely to clear the data. iPhone: Share, then Add to Home Screen. Android: menu, then Install app.</p><button class="link sm" data-act="dismiss" data-k="install">Got it</button></div>`:''}
   ${backupDue?`<div class="banner" style="margin-top:14px"><div class="kicker">Backup</div><p class="dim sm" style="margin:6px 0 0">Save a copy. Five seconds. Useful if you change phones.</p><button class="link sm" data-act="settings">Back up now</button></div>`:''}`;
@@ -213,7 +225,7 @@ function progressHTML(){
   for(let k=start;k<=t;k=addDays(k,1)){if(k<S.quitKey){sheet+=`<div class="frame future" style="opacity:.15"></div>`;continue}const v=S.log[k];sheet+=frameHTML(k,(v||'')+(k===t?' today':''),v==='free'?I.check:v==='slip'?I.redo:'',fromKey(k).getDate())}
   const trig=Object.entries(S.triggers).sort((a,b)=>b[1]-a[1]);
   return `${topbar()}<div class="kicker">Production report</div><h1 class="h1">Totals</h1>
-  <div class="card" style="text-align:center;margin-bottom:0;border-bottom:0"><div class="kicker">Saved, CAD</div><div class="money">${$$(s.money)}</div><div class="dim sm type" style="margin-top:6px">${s.cigs.toLocaleString('en-CA')} not smoked</div></div>
+  <div class="card" style="text-align:center;margin-bottom:0;border-bottom:0"><div class="kicker">Saved, HKD</div><div class="money">${$$(s.money)}</div><div class="dim sm type" style="margin-top:6px">${s.cigs.toLocaleString('en-HK')} not smoked</div></div>
   <div class="chips"><div class="chip"><div class="n">${s.streak}</div><div class="l">Day streak</div></div><div class="chip"><div class="n">${s.free}</div><div class="l">Smoke-free days</div></div><div class="chip"><div class="n">${s.longest}</div><div class="l">Longest streak</div></div><div class="chip"><div class="n">${S.cravings}</div><div class="l">Holds</div></div></div>
   <h2 class="h2" style="margin:32px 0 4px">After you stop</h2>
   <p class="warn" style="margin:8px 0 4px">Smoke is a common asthma trigger. A lot of people find breathing eases after they stop. This is a general guide, not medical advice. Keep to your asthma plan, and check in with your doctor.</p>
@@ -277,7 +289,7 @@ function openSOS(){sos={phase:'intro',left:180,tick:null,line:0,d:Math.floor(Mat
 function closeSOS(){if(sos&&sos.tick)clearInterval(sos.tick);sos=null;$('#sosroot').innerHTML='';render()}
 function drawSOS(){
   const root=$('#sosroot');if(!sos){root.innerHTML='';return}
-  const d=DISTRACTIONS[sos.d],safe=`<p class="warn" style="text-align:left;margin-top:16px">Feeling wheezy, dizzy or tight in the chest? Stop, and use your reliever as your doctor told you. In an emergency call 911.</p>`;
+  const d=DISTRACTIONS[sos.d],safe=`<p class="warn" style="text-align:left;margin-top:16px">Feeling wheezy, dizzy or tight in the chest? Stop, and use your reliever as your doctor told you. In an emergency call 999.</p>`;
   let body='';
   if(sos.phase==='intro')body=`<div class="grow" style="flex:1;display:flex;flex-direction:column;justify-content:center;text-align:left"><div class="kicker">Hold</div><h1 class="h1" style="font-size:36px">Sit through this one.</h1><p class="dim" style="font-size:17px">Most cravings peak and go in 3 to 5 minutes.</p>
     <button class="btn gold" data-act="sosstart" style="margin-top:16px;min-height:80px;font-size:28px">Hold 3:00</button>
@@ -315,7 +327,7 @@ function encode(){return 'SA1:'+btoa(unescape(encodeURIComponent(JSON.stringify(
 function decode(code){
   code=String(code).trim();if(code.startsWith('SA1:'))code=code.slice(4);
   const txt=code.startsWith('{')?code:decodeURIComponent(escape(atob(code.replace(/\s/g,''))));
-  const j=JSON.parse(txt);if(!j||j.v!==1||!j.quitKey||typeof j.log!=='object')throw new Error('bad');return Object.assign(blank(),j);
+  const j=JSON.parse(txt);if(!j||j.v!==1||!j.quitKey||typeof j.log!=='object')throw new Error('bad');return migrate(j);
 }
 function settingsHTML(){
   return `<div class="sheet" style="margin:0 0 auto;max-height:none"><div class="top" style="margin:0"><div class="h2">Settings</div><button class="iconbtn" data-act="closeov" aria-label="Close">&times;</button></div>
@@ -325,10 +337,10 @@ function settingsHTML(){
   <div class="card" style="margin:10px 0"><div class="kicker">Daily reminder</div><p class="dim sm" style="margin:6px 0 10px">A simple site cannot ping you, so this adds a repeating reminder to your calendar app.</p><div class="row"><input type="time" id="rem" value="${S.reminder}" style="flex:1"><button class="btn" data-act="ics" style="flex:1">Add to calendar</button></div></div>
   <div class="card" style="margin:10px 0"><div class="kicker">Your numbers</div>
    <label class="label" for="st-name">Name</label><input type="text" id="st-name" value="${esc(S.name)}" maxlength="30">
-   <div class="row" style="gap:10px"><div style="flex:1"><label class="label" for="st-cigs">Cigs / day</label><input type="number" inputmode="numeric" id="st-cigs" value="${S.cigs}" min="1"></div><div style="flex:1"><label class="label" for="st-price">Pack $ (CAD)</label><input type="number" inputmode="decimal" id="st-price" value="${S.price}" min="0" step="0.5"></div><div style="flex:1"><label class="label" for="st-pack">Per pack</label><input type="number" inputmode="numeric" id="st-pack" value="${S.pack}" min="1"></div></div>
+   <div class="row" style="gap:10px"><div style="flex:1"><label class="label" for="st-cigs">Cigs / day</label><input type="number" inputmode="numeric" id="st-cigs" value="${S.cigs}" min="1"></div><div style="flex:1"><label class="label" for="st-price">Pack (HK$)</label><input type="number" inputmode="decimal" id="st-price" value="${S.price}" min="0" step="0.5"></div><div style="flex:1"><label class="label" for="st-pack">Per pack</label><input type="number" inputmode="numeric" id="st-pack" value="${S.pack}" min="1"></div></div>
    <button class="btn" data-act="savenums" style="margin-top:12px">Save</button></div>
-  <div class="card" style="margin:10px 0"><div class="kicker">People who can help</div><p class="dim sm" style="margin:6px 0 0">Smokers' Helpline (Canada, free, confidential): <a class="link" href="tel:18775135333">1-877-513-5333</a>. Ask your doctor or pharmacist about quitting aids too.</p></div>
-  <p class="warn">Second Act is a motivation tool, not medical advice. Film lines are short paraphrases, marked PARA. Asthma emergency? Use your reliever and call 911.</p>
+  <div class="card" style="margin:10px 0"><div class="kicker">People who can help</div><p class="dim sm" style="margin:6px 0 0">Department of Health Integrated Smoking Cessation Hotline (Hong Kong, free): <a class="link" href="tel:1833183">1833 183</a>. Ask your doctor or pharmacist about quitting aids too.</p></div>
+  <p class="warn">Second Act is a motivation tool, not medical advice. Film lines are short paraphrases, marked PARA. Asthma emergency? Use your reliever and call 999.</p>
   <button class="btn quiet" data-act="reset" style="margin-top:8px;color:#c48980">Start over (erase everything)</button></div>`;
 }
 function importHTML(){return `<div class="sheet"><div class="kicker">Restore</div><h2 class="h1" style="font-size:28px">Paste your backup code</h2><textarea id="imp" placeholder="SA1:..."></textarea><div class="stack" style="margin-top:12px"><button class="btn gold" style="font-size:22px;min-height:56px" data-act="impgo">Restore</button><label class="btn" style="cursor:pointer">Choose backup file<input type="file" id="impfile" accept=".json,.txt,application/json,text/plain" hidden></label><button class="btn quiet" data-act="${S?'settings':'closeov'}">Cancel</button></div><p class="dim sm" id="imperr" style="color:#c48980"></p></div>`}
@@ -371,9 +383,9 @@ document.addEventListener('click',async e=>{
    case 'import':openOv(importHTML());break;
    case 'impgo':doRestore($('#imp').value);break;
    case 'ics':{S.reminder=$('#rem').value||'09:00';save();download('second-act-reminder.ics',makeICS(S.reminder),'text/calendar');toast('Open the file to add it to your calendar');break}
-   case 'savenums':{S.name=$('#st-name').value.trim();S.cigs=Math.max(1,+$('#st-cigs').value||S.cigs);S.price=Math.max(0,+$('#st-price').value||0);S.pack=Math.max(1,+$('#st-pack').value||20);save();closeOv();render();toast('Saved');break}
+   case 'savenums':{S.name=$('#st-name').value.trim();S.cigs=Math.max(1,+$('#st-cigs').value||S.cigs);S.price=Math.max(0,+$('#st-price').value||0);S.pack=Math.max(1,+$('#st-pack').value||20);S.currency='HKD';save();closeOv();render();toast('Saved');break}
    case 'reset':openOv(`<div class="sheet"><h2 class="h1" style="font-size:28px">Erase everything?</h2><p class="dim">This deletes your progress on this phone. Save a backup first if you might want it back.</p><div class="stack"><button class="btn" data-act="settings">No, go back</button><button class="btn quiet" data-act="resetyes" style="color:#c48980">Yes, erase it all</button></div></div>`);break;
-   case 'resetyes':localStorage.removeItem(KEY);S=null;setup={step:0,name:'',mode:'today',date:todayKey(),cigs:10,price:16,pack:20};closeOv();render();break;
+   case 'resetyes':localStorage.removeItem(KEY);S=null;setup={step:0,name:'',mode:'today',date:todayKey(),cigs:10,price:95,pack:20};closeOv();render();break;
    case 'snext':readSetup();setup.step++;render();scrollTo(0,0);break;
    case 'sback':readSetup();setup.step--;render();break;
    case 'smode':setup.mode=b.dataset.m;render();break;
@@ -390,7 +402,7 @@ document.addEventListener('change',e=>{
 function readSetup(){const n=$('#s-name');if(n)setup.name=n.value.trim();const d=$('#s-date');if(d&&d.value)setup.date=d.value;const p=$('#s-price');if(p)setup.price=+p.value||0}
 function finishSetup(){
   readSetup();const t=todayKey();const q=setup.mode==='past'&&setup.date<=t?setup.date:t;
-  S=blank();S.name=setup.name;S.quitKey=q;S.quitAt=q===t?new Date().toISOString():fromKey(q).toISOString();S.cigs=setup.cigs;S.price=setup.price;S.pack=setup.pack;
+  S=blank();S.name=setup.name;S.quitKey=q;S.quitAt=q===t?new Date().toISOString():fromKey(q).toISOString();S.cigs=setup.cigs;S.price=setup.price;S.pack=setup.pack;S.currency='HKD';
   for(let k=q;k<t;k=addDays(k,1))S.log[k]='free';
   save();view='home';render();scrollTo(0,0);
   if(Object.keys(S.log).length){const fresh=checkAwards();if(fresh.length){window._fresh=fresh.slice();const a1=window._fresh.shift();showAward(a1,window._fresh.length>0)}}
